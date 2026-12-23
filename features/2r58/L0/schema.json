@@ -1,0 +1,68 @@
+{
+  "axes": [
+    "protein_group",
+    "ligand_element",
+    "atom_side",
+    "atom_reduction",
+    "scale",
+    "spectral_feature"
+  ],
+  "protein_group": [
+    "C",
+    "N",
+    "O",
+    "S"
+  ],
+  "ligand_element": [
+    "C",
+    "N",
+    "O",
+    "S",
+    "P",
+    "F",
+    "Cl",
+    "Br",
+    "I",
+    "H"
+  ],
+  "atom_side": [
+    "protein",
+    "ligand"
+  ],
+  "atom_reduction": [
+    "sum",
+    "mean"
+  ],
+  "scale": [
+    2.0,
+    2.5,
+    3.0,
+    3.5,
+    4.0,
+    4.5,
+    5.0,
+    5.5,
+    6.0,
+    6.5,
+    7.0,
+    7.5,
+    8.0
+  ],
+  "spectral_feature": [
+    "betti_number",
+    "spectral_gap",
+    "positive_sum",
+    "positive_mean",
+    "positive_median",
+    "positive_std",
+    "positive_var",
+    "positive_max",
+    "positive_square_sum"
+  ],
+  "protein_cutoff_angstrom": 12,
+  "complex": "Rips induced augmented link",
+  "vertex_weight": 1,
+  "pair_weight": "inverse_distance",
+  "structures": "/users/hfeng2/projects/local_sheaf_Laplacian_PDBbind/github/examples",
+  "local_degree": 0
+}

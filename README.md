@@ -1,48 +1,66 @@
-# PLPL
+# Protein–ligand complex PLSL features
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+`src/persistent_local_sheaf_features.py` generates persistent local sheaf
+Laplacian (PLSL) descriptors for protein–ligand complexes. The single-complex
+command uses local PDBbind structures and runs with Python 3.10 or newer.
 
-**Title** - Local sheaf spectal analysis for protein–ligand binding energies.
+## Installation
 
-**Authors** - Jian Liu and Hongsong Feng
-
----
-
-## Introduction
-
-Developing informative molecular representations of protein--ligand interactions is essential for accurate binding affinity prediction and remains a challenging problem in structure-based drug discovery. In this work, we develop a mathematical framework, termed the persistent local path Laplacian (PLPL), that constructs local path complexes from directed molecular graphs across multiple distance thresholds, allowing localized and directional structural relationships to be characterized through spectral information. The resulting multiscale descriptors encode structural and chemical characteristics of protein--ligand interactions and are integrated with machine learning algorithms for binding affinity prediction. We systematically evaluate PLPL on six benchmark datasets, where it achieves strong predictive performance that is competitive with or superior to existing approaches, demonstrating the effectiveness of local path spectral representations for protein--ligand binding affinity prediction and highlighting their potential for broader applications in structure-based molecular learning.
-
-> **Keywords**: persistent local path Laplacian, protein–ligand binding, topological data analysis, machine learning.
-
----
-
-## Model Architecture
-
-The diagram shows how persistent local path Laplacian features are used to predict protein–ligand binding affinity.
-
-![Model Architecture](concept.png)
-
-<!-- The [paper](https://arxiv.org/abs/2603.21503) describes the architecture and its components in more detail. -->
-
----
-
-## Persistent local path spectral features for a protein-ligand complex
-
-Use Python 3.10 or later and run these commands from the repository root.
-
-```sh
+```bash
 python -m pip install -r requirements.txt
-python extract_features.py --pdb 1a99
 ```
 
-The program reads `1a99_protein.pdb` and `1a99_ligand.mol2` from the
-`1a99/` subdirectory or directly from the current directory. Set `--data-dir` to point to another PDBbind root. Outputs go to `1a99_features/` by default.
+The feature generator is self-contained apart from these Python dependencies.
+The example below uses the bundled PDBbind-v2013 complex `2r58`.
 
-The element-pair extractor in `pair_features.py` pairs protein C, N, O, S with ligand C, N, O, S, P, F, Cl, Br, I. Each of the 36 groups forms its own graph. For every group, the protein pocket includes atoms within 12 Å of any ligand atom.
+## Generate features for one complex
 
-The nine default thresholds span 2 to 6 Å in 0.5 Å increments. Edges can connect atoms within or across the two partners. Different elements are oriented by elemental electronegativity. Equal elements use the original bond-environment scores, with bidirectional edges for equal scores. Use `--radii` to set the threshold list.
+The generator reads the following two files for the bundled example.
 
-The program evaluates local path Laplacian spectra separately at each threshold. For L0 and L1, the program computes nine per-atom spectral statistics and pools them by sum and mean separately for protein and ligand. This gives 72 features per group per threshold and **23,328 features per complex** with the default settings. Missing groups retain their all-zero feature blocks. Column order follows the original pipeline.
+```text
+examples/
+└── 2r58/
+    ├── 2r58_protein.pdb
+    └── 2r58_ligand.mol2
+```
 
+```bash
+python src/persistent_local_sheaf_features.py 2r58 \
+    --structures ./examples --output ./features/2r58
+```
 
-The output directory contains `features.csv` with one data row, `features.npz` with `ids`, `X`, and `names`, and `metadata.json` with the extraction settings. With the defaults, `X` has shape `(1, 23328)`. Use `--output` to change the output directory.
+This example computes degrees 0 and 1 up to the default upper bound of 8 Å.
+Use `--upper` to change the bound and
+`--degree 0`, `--degree 1`, or `--degree 2`. For example, to compute degree
+2 with an 8 Å filtration upper bound, run the following command.
+
+```bash
+python src/persistent_local_sheaf_features.py 2r58 \
+    --structures ./examples \
+    --output ./features/2r58_upper_8 \
+    --degree 2 --upper 8
+```
+
+The generator retains protein heavy atoms within 12 Å of the ligand and
+uses unit atom weights, inverse-distance pair weights, and a Vietoris–Rips
+filtration sampled every 0.5 Å starting at 2 Å. The default upper bound is
+8 Å. The descriptors aggregate nine local spectral statistics with a sum
+and a mean, separately for protein and ligand atoms in each of the 40
+element pairs.
+
+## Output
+
+Each requested degree has an output folder such as `L1/` containing
+`2r58.npz` and `schema.json`. The `element` array has shape
+`(4, 10, 2, 2, 13, 9)` at the default upper bound, giving 18,720 features
+per degree. The axes represent protein element, ligand element, molecular
+side, aggregation, filtration threshold, and spectral statistic, in that
+order. The schema records the labels and values for these axes. Previously
+generated files with a matching schema are reused.
+
+```python
+import numpy as np
+
+with np.load("features/2r58/L1/2r58.npz", allow_pickle=False) as output:
+    vector = output["element"].ravel()
+```

@@ -265,17 +265,16 @@ def ligand_features_from_atoms(xyz, elements, scales, degrees=DEGREES):
 
 
 def save_degree(path, features):
-    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
             np.savez_compressed(stream, element=features)
-            stream.flush()
-            try:
-                path.hardlink_to(temporary)
-            except FileExistsError:
-                pass
-        finally:
-            temporary.unlink(missing_ok=True)
+        path.hardlink_to(temporary)
+    except FileExistsError:
+        pass
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def generate(job):
@@ -342,9 +341,10 @@ def main():
                         help="Generate features for one locally available PDBbind complex")
     parser.add_argument("--dataset", choices=("v2007", "v2013", "v2016"), default="v2007")
     parser.add_argument("--split", choices=("all", "core", "refine"), default="all")
-    parser.add_argument("--structures", type=Path)
+    parser.add_argument("--structures", type=Path,
+                        help="Structure directory (default for PDB_ID: repository examples/)")
     parser.add_argument("--output", type=Path,
-                        help="Output directory (default: /scratch/hfeng2/features/PLSL/<dataset>)")
+                        help="Output directory (default: ./results/<PDB_ID or dataset>)")
     parser.add_argument("--ids", nargs="+", help="Explicit PDB IDs instead of the split list")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--upper", type=int, choices=range(2, 11), default=8,
@@ -365,12 +365,22 @@ def main():
     if args.pdb_id:
         if args.ids is not None:
             parser.error("Use either PDB_ID or --ids")
-        if args.structures is None or args.output is None:
-            parser.error("PDB_ID requires --structures and --output")
         args.ids = [args.pdb_id.lower()]
-    structures = args.structures or Path("/scratch/hfeng2/datasets") / f"pdbbd-{args.dataset}"
-    ids = args.ids or (ROOT / "datasets" / args.dataset /
-                       f"{args.dataset}-{args.split}.txt").read_text().split()
+    structures = args.structures
+    if structures is None:
+        if not args.pdb_id:
+            parser.error("Batch runs require --structures")
+        structures = ROOT / "examples"
+    if not structures.is_dir():
+        parser.error(f"Structure directory not found: {structures}")
+    ids = args.ids
+    if ids is None:
+        split_file = ROOT / "datasets" / args.dataset / f"{args.dataset}-{args.split}.txt"
+        if not split_file.is_file():
+            parser.error(f"Split list not found: {split_file}. Supply PDB IDs with --ids.")
+        ids = split_file.read_text().split()
+        if not ids:
+            parser.error(f"Split list is empty: {split_file}")
     if any(len(pdb_id) != 4 or not pdb_id.isalnum() or not pdb_id.isascii() for pdb_id in ids):
         parser.error("Expected four-character PDB IDs")
     if args.pdb_id:
@@ -382,11 +392,12 @@ def main():
                 parser.error(f"Input file not found: {path}")
     ids = list(dict.fromkeys(ids))
     scales = np.arange(2, args.upper + 0.5, 0.5)
-    output = args.output or Path("/scratch/hfeng2/features/PLSL") / args.dataset
+    output = args.output or Path("results") / (ids[0] if args.pdb_id else args.dataset)
     if args.ligand_only and args.output is None:
         output = output / ("ligand" if args.upper == 10 else f"ligand_upper_{args.upper}")
     if not args.timing_only:
         output.mkdir(parents=True, exist_ok=True)
+    structure_path = structures.resolve()
     metadata = {
         "axes": ["protein_group", "ligand_element", "atom_side", "atom_reduction",
                  "scale", "spectral_feature"],
@@ -396,7 +407,8 @@ def main():
         "scale": scales.tolist(), "spectral_feature": list(ATOM_FEATURES),
         "protein_cutoff_angstrom": 12, "complex": "Rips induced augmented link",
         "vertex_weight": 1, "pair_weight": "inverse_distance",
-        "structures": str(structures.resolve()),
+        "structures": ("examples" if structure_path == ROOT / "examples"
+                       else str(structure_path)),
     }
     if args.ligand_only:
         metadata = {
@@ -415,14 +427,20 @@ def main():
         metadata_path = directory / "schema.json"
         degree_metadata = dict(metadata, local_degree=degree)
         if not metadata_path.exists():
-            with tempfile.NamedTemporaryFile(mode="w", dir=directory) as stream:
-                stream.write(json.dumps(degree_metadata, indent=2) + "\n")
-                stream.flush()
-                try:
-                    metadata_path.hardlink_to(stream.name)
-                except FileExistsError:
-                    pass
-        if json.loads(metadata_path.read_text()) != degree_metadata:
+            stream = tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False)
+            temporary = Path(stream.name)
+            try:
+                with stream:
+                    stream.write(json.dumps(degree_metadata, indent=2) + "\n")
+                metadata_path.hardlink_to(temporary)
+            except FileExistsError:
+                pass
+            finally:
+                temporary.unlink(missing_ok=True)
+        existing_metadata = json.loads(metadata_path.read_text())
+        if structure_path == ROOT / "examples" and existing_metadata.get("structures") == str(structure_path):
+            existing_metadata["structures"] = "examples"
+        if existing_metadata != degree_metadata:
             parser.error(f"Existing feature schema differs at {metadata_path}")
     jobs = ((pdb_id, structures, output, scales, args.ligand_only, degrees) for pdb_id in ids)
     failures = 0

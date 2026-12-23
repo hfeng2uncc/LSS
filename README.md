@@ -6,9 +6,15 @@ command uses local PDBbind structures and runs with Python 3.10 or newer.
 
 ## Installation
 
+From a terminal, clone the repository and install its dependencies.
+
 ```bash
+git clone https://github.com/hfeng2uncc/LSS.git
+cd LSS
 python -m pip install -r requirements.txt
 ```
+
+Use `python3` in place of `python` if that is how you invoke Python 3.
 
 The feature generator is self-contained apart from these Python dependencies.
 The example below uses the bundled PDBbind-v2013 complex `2r58`.
@@ -25,11 +31,15 @@ examples/
 ```
 
 ```bash
-python src/persistent_local_sheaf_features.py 2r58 \
-    --structures ./examples --output ./features/2r58
+python src/persistent_local_sheaf_features.py 2r58
 ```
 
-This example computes degrees 0 and 1 up to the default upper bound of 8 Å.
+This command reads the bundled structures and writes fresh results to
+`results/2r58/L0/` and `results/2r58/L1/`. The upper filtration bound is 8 Å.
+For your own complex, pass its four-character ID and use `--structures` to
+point to the directory containing its ID subdirectory. Use `--output` to
+choose a destination. To run a batch, pass `--structures` and
+`--ids ID1 ID2 ...` with your four-character IDs.
 Use `--upper` to change the bound and
 `--degree 0`, `--degree 1`, or `--degree 2`. For example, to compute degree
 2 with an 8 Å filtration upper bound, run the following command.
@@ -37,7 +47,7 @@ Use `--upper` to change the bound and
 ```bash
 python src/persistent_local_sheaf_features.py 2r58 \
     --structures ./examples \
-    --output ./features/2r58_upper_8 \
+    --output ./results/2r58_upper_8 \
     --degree 2 --upper 8
 ```
 
@@ -61,6 +71,6 @@ generated files with a matching schema are reused.
 ```python
 import numpy as np
 
-with np.load("features/2r58/L1/2r58.npz", allow_pickle=False) as output:
+with np.load("results/2r58/L1/2r58.npz", allow_pickle=False) as output:
     vector = output["element"].ravel()
 ```

@@ -63,6 +63,6 @@
   "complex": "Rips induced augmented link",
   "vertex_weight": 1,
   "pair_weight": "inverse_distance",
-  "structures": "/users/hfeng2/projects/local_sheaf_Laplacian_PDBbind/github/examples",
+  "structures": "examples",
   "local_degree": 0
 }
